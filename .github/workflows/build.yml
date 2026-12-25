@@ -27,14 +27,34 @@ jobs:
             done
           fi
 
-      - name: Fix Gradle config for Fabric 1.20.1
+      - name: Fix Gradle files cleanly
         run: |
-          if [ -f "gradle.properties" ]; then
-            sed -i 's/loom_version=.*/loom_version=1.7.4/' gradle.properties
-          fi
-          if [ -f "build.gradle" ]; then
-            sed -i "s/mavenCentral()/mavenCentral()\n    maven { url = 'https:\/\/maven.fabricmc.net\/' }/" build.gradle
-          fi
+          python3 - <<'EOF'
+          from pathlib import Path
+
+          gp = Path("gradle.properties")
+          if gp.exists():
+              txt = gp.read_text(encoding="utf-8")
+              lines = []
+              for line in txt.splitlines():
+                  if line.startswith("loom_version="):
+                      lines.append("loom_version=1.6-SNAPSHOT")
+                  else:
+                      lines.append(line)
+              gp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+          bg = Path("build.gradle")
+          if bg.exists():
+              txt = bg.read_text(encoding="utf-8")
+              fabric_repo = "maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }"
+              if "maven.fabricmc.net" not in txt:
+                  txt = txt.replace(
+                      "repositories {\n    mavenCentral()\n}",
+                      f"repositories {{\n    mavenCentral()\n    {fabric_repo}\n}}",
+                      1,
+                  )
+              bg.write_text(txt, encoding="utf-8")
+          EOF
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -48,10 +68,11 @@ jobs:
           gradle-version: '8.8'
 
       - name: Build JAR
-        run: gradle remapJar --no-daemon
+        run: gradle build --no-daemon
 
       - name: Upload JAR artifact
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: emotions-mod-jar
           path: |
