@@ -13,78 +13,30 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Unpack ZIP from repo root
+      - name: Unpack ZIP
         run: |
           shopt -s nullglob
-          zips=(*.zip)
-          if [ ${#zips[@]} -gt 0 ]; then
-            for z in "${zips[@]}"; do
-              echo "Unpacking $z"
-              unzip -o "$z" -d .
-            done
-          fi
+          for z in *.zip; do
+            unzip -o "$z" -d .
+          done
 
-      - name: Fix Gradle files cleanly
-        run: |
-          python3 - <<'EOF'
-          from pathlib import Path
-
-          gp = Path("gradle.properties")
-          if gp.exists():
-              txt = gp.read_text(encoding="utf-8")
-              lines = []
-              for line in txt.splitlines():
-                  if line.startswith("loom_version="):
-                      lines.append("loom_version=1.6-SNAPSHOT")
-                  else:
-                      lines.append(line)
-              gp.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
-          bg = Path("build.gradle")
-          if bg.exists():
-              txt = bg.read_text(encoding="utf-8")
-              fabric_repo = "maven { name = 'Fabric'; url = 'https://maven.fabricmc.net/' }"
-              if "maven.fabricmc.net" not in txt:
-                  txt = txt.replace(
-                      "repositories {\n    mavenCentral()\n}",
-                      f"repositories {{\n    mavenCentral()\n    {fabric_repo}\n}}",
-                      1,
-                  )
-              bg.write_text(txt, encoding="utf-8")
-          EOF
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 17
 
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.8'
 
-      - name: Build JAR
-        run: gradle build --no-daemon
+      - name: Build
+        run: gradle build --no-daemon --stacktrace
 
-      - name: Upload JAR artifact
-        uses: actions/upload-artifact@v4
+      - name: Upload JAR
         if: always()
+        uses: actions/upload-artifact@v4
         with:
           name: emotions-mod-jar
-          path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
-
-      - name: Upload JAR to GitHub Release
-        if: startsWith(github.ref, 'refs/tags/')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+          path: build/libs/*.jar
