@@ -15,6 +15,12 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Unpack mod ZIP if present
+        run: |
+          if [ -f "emotions-mod-fabric-1.20.1.zip" ]; then
+            unzip -o emotions-mod-fabric-1.20.1.zip -d .
+          fi
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -26,8 +32,20 @@ jobs:
         with:
           gradle-version: '8.8'
 
-      - name: Build with Gradle
-        run: gradle build
+      - name: Build JAR with Gradle
+        run: |
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew build
+          else
+            gradle build
+          fi
+
+      - name: Upload JAR artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: emotions-mod-jar
+          path: build/libs/*.jar
 
       - name: Upload JAR to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
