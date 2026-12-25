@@ -22,7 +22,7 @@ jobs:
             unzip -o "$z" -d .
           done
 
-      - name: Fix build.gradle plugins block
+      - name: Fix build.gradle and fabric.mod.json
         run: |
           cat <<'EOF' > build.gradle
           plugins {
@@ -70,6 +70,17 @@ jobs:
           }
           EOF
 
+          python3 - <<'EOF'
+          from pathlib import Path
+          import json
+
+          fm = Path("src/main/resources/fabric.mod.json")
+          if fm.exists():
+              data = json.loads(fm.read_text(encoding="utf-8"))
+              data.setdefault("depends", {})["fabricloader"] = ">=0.15.0"
+              fm.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          EOF
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -82,21 +93,28 @@ jobs:
       - name: Build
         run: gradle build --no-daemon --stacktrace
 
-      - name: Upload JAR
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: emotions-mod-jar
-          path: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+      - name: Prepare clean JAR output
+        run: |
+          mkdir -p release-assets
+          for f in build/libs/*.jar; do
+            case "$f" in
+              *-sources.jar|*-dev.jar|*-shadow.jar) ;;
+              *) cp "$f" release-assets/ ;;
+            esac
+          done
+          ls -la release-assets/
 
-      - name: Upload JAR to GitHub Release
+      - name: Publish JAR to GitHub Release (tag v*)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: |
-            build/libs/*.jar
-            !build/libs/*-sources.jar
-            !build/libs/*-dev.jar
+          files: release-assets/*.jar
+
+      - name: Publish JAR to rolling Release (main / manual)
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: Latest Build (JAR)
+          make_latest: false
+          files: release-assets/*.jar
